@@ -39,6 +39,8 @@ Option 2: Run a local preview server
 3. Open this URL in a browser:
 
    http://127.0.0.1:8000/index.html
+or 
+https://swetbhas.github.io/clauseLense/
 
 4. Paste contract text or upload a supported file.
 5. Click "Extract Clauses."
