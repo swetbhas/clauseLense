@@ -47,16 +47,36 @@
               <span id="matchCount">0 found</span>
             </div>
 
-            <div class="table-wrap">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Clause</th>
-                    <th>Extracted Text</th>
-                  </tr>
-                </thead>
-                <tbody id="resultsBody"></tbody>
-              </table>
+            <div class="tab-bar" role="tablist" aria-label="ClauseLens views">
+              <button class="tab-button active" id="resultsTab" type="button" role="tab" aria-selected="true" aria-controls="resultsView">Results</button>
+              <button class="tab-button" id="impactTab" type="button" role="tab" aria-selected="false" aria-controls="impactView">Impact</button>
+            </div>
+
+            <div id="resultsView" class="tab-view active" role="tabpanel" aria-labelledby="resultsTab">
+              <div class="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Clause</th>
+                      <th>Extracted Text</th>
+                    </tr>
+                  </thead>
+                  <tbody id="resultsBody"></tbody>
+                </table>
+              </div>
+            </div>
+
+            <div id="impactView" class="tab-view" role="tabpanel" aria-labelledby="impactTab">
+              <div class="disclaimer">AI-generated assistance only. Not legal advice.</div>
+              <div class="headline-metrics" id="headlineMetrics"></div>
+              <div class="metrics-grid" id="metricsGrid"></div>
+              <div class="event-panel">
+                <div class="panel-header compact">
+                  <h2>Tracked Events</h2>
+                  <span id="eventCount">0 events</span>
+                </div>
+                <div id="eventLog" class="event-log"></div>
+              </div>
             </div>
           </section>
         </div>

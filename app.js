@@ -45,6 +45,22 @@ const statusEl = document.querySelector("#status");
 const resultsBody = document.querySelector("#resultsBody");
 const matchCount = document.querySelector("#matchCount");
 const dropZone = document.querySelector("#dropZone");
+const headlineMetrics = document.querySelector("#headlineMetrics");
+const metricsGrid = document.querySelector("#metricsGrid");
+const eventLog = document.querySelector("#eventLog");
+const eventCount = document.querySelector("#eventCount");
+const tabButtons = document.querySelectorAll(".tab-button");
+const tabViews = document.querySelectorAll(".tab-view");
+const MANUAL_REVIEW_MINUTES = 20;
+const CLAUSELENS_REVIEW_MINUTES = 2;
+let currentResults = emptyResults();
+let metrics = {
+  contractsReviewed: 0,
+  totalClausesFound: 0,
+  clausesValidated: 0,
+  rewriteRequests: 0,
+  events: [],
+};
 
 document.querySelector("#extractButton").addEventListener("click", renderResults);
 document.querySelector("#sampleButton").addEventListener("click", () => {
@@ -57,7 +73,13 @@ document.querySelector("#clearButton").addEventListener("click", () => {
   fileInput.value = "";
   fileName.textContent = "or paste contract text below";
   setStatus("Ready");
-  renderRows(emptyResults());
+  currentResults = emptyResults();
+  renderRows(currentResults);
+  renderImpact();
+});
+
+tabButtons.forEach((button) => {
+  button.addEventListener("click", () => switchTab(button.id === "impactTab" ? "impact" : "results"));
 });
 
 fileInput.addEventListener("change", async (event) => {
@@ -82,7 +104,8 @@ dropZone.addEventListener("drop", async (event) => {
   if (file) await loadFile(file);
 });
 
-renderRows(emptyResults());
+renderRows(currentResults);
+renderImpact();
 
 async function loadFile(file) {
   fileName.textContent = file.name;
@@ -92,12 +115,14 @@ async function loadFile(file) {
     const text = await extractFileText(file);
     textArea.value = text.trim();
     setStatus(text.trim() ? "Loaded" : "No text");
+    logEvent("contract_uploaded", { fileName: file.name, fileType: file.type || "unknown" });
     renderResults();
   } catch (error) {
     console.error(error);
     setStatus("Upload issue");
     textArea.value = "";
-    renderRows(emptyResults());
+    currentResults = emptyResults();
+    renderRows(currentResults);
     alert(error.message || "Could not read this file.");
   }
 }
@@ -124,12 +149,18 @@ function renderResults() {
   const text = textArea.value.trim();
   if (!text) {
     setStatus("Ready");
-    renderRows(emptyResults());
+    currentResults = emptyResults();
+    renderRows(currentResults);
     return;
   }
 
-  const results = extractClauses(text);
-  renderRows(results);
+  currentResults = extractClauses(text);
+  renderRows(currentResults);
+  updateExtractionMetrics(currentResults);
+  logEvent("terms_extracted", {
+    clausesFound: currentResults.filter((result) => result.found).length,
+    totalClauses: CLAUSES.length,
+  });
   setStatus("Extracted");
 }
 
@@ -141,11 +172,17 @@ function extractClauses(text) {
     const bodyMatch = blocks.find((block) => clause.heading.test(block.text));
     const fallbackMatch = blocks.find((block) => clause.fallback.test(block.text));
     const match = headingMatch || bodyMatch || fallbackMatch;
+    const matchType = headingMatch ? "heading" : bodyMatch ? "body" : fallbackMatch ? "keyword" : "none";
 
     return {
       clause: clause.name,
       text: match ? cleanResult(match.text) : "Not Found",
       found: Boolean(match),
+      explanation: explainMatch(clause.name, match, matchType),
+      editing: false,
+      expanded: false,
+      validated: false,
+      rewritten: false,
     };
   });
 }
@@ -182,6 +219,11 @@ function emptyResults() {
     clause: clause.name,
     text: "Not Found",
     found: false,
+    explanation: `${clause.name} was not identified because the contract text has not been analyzed yet, or no matching heading or clause language was found.`,
+    editing: false,
+    expanded: false,
+    validated: false,
+    rewritten: false,
   }));
 }
 
@@ -189,19 +231,268 @@ function renderRows(results) {
   resultsBody.innerHTML = "";
   const found = results.filter((result) => result.found).length;
   matchCount.textContent = `${found} found`;
+  renderImpact();
 
-  for (const result of results) {
+  results.forEach((result, index) => {
     const row = document.createElement("tr");
     const clauseCell = document.createElement("td");
     const textCell = document.createElement("td");
+    const clauseStack = document.createElement("div");
+    const clauseName = document.createElement("strong");
+    const explainButton = document.createElement("button");
 
-    clauseCell.textContent = result.clause;
-    textCell.textContent = result.text;
+    clauseStack.className = "clause-stack";
+    clauseName.textContent = result.clause;
+    explainButton.className = "explain-button";
+    explainButton.type = "button";
+    explainButton.textContent = result.expanded ? "Hide Explanation" : "AI Explanation";
+    explainButton.addEventListener("click", () => {
+      currentResults[index].expanded = !currentResults[index].expanded;
+      renderRows(currentResults);
+    });
+
+    clauseStack.append(clauseName, explainButton);
+    clauseCell.append(clauseStack);
     textCell.className = result.found ? "found" : "missing";
+
+    if (result.editing) {
+      textCell.append(buildEditor(result, index));
+    } else {
+      textCell.append(buildDisplayValue(result, index));
+    }
+
+    if (result.expanded) {
+      const explanation = document.createElement("p");
+      explanation.className = "explanation";
+      explanation.textContent = result.explanation;
+      textCell.append(explanation);
+    }
 
     row.append(clauseCell, textCell);
     resultsBody.append(row);
+  });
+}
+
+function buildDisplayValue(result, index) {
+  const wrapper = document.createElement("div");
+  const text = document.createElement("p");
+  const actionRow = document.createElement("div");
+  const editButton = document.createElement("button");
+  const validateButton = document.createElement("button");
+  const rewriteButton = document.createElement("button");
+
+  wrapper.className = "value-view";
+  text.className = "extracted-value";
+  text.textContent = result.text;
+  actionRow.className = "result-actions";
+  editButton.className = "edit-button";
+  editButton.type = "button";
+  editButton.textContent = "Edit Value";
+  editButton.addEventListener("click", () => {
+    currentResults[index].editing = true;
+    renderRows(currentResults);
+  });
+
+  validateButton.className = result.validated ? "validate-button validated" : "validate-button";
+  validateButton.type = "button";
+  validateButton.textContent = result.validated ? "Validated" : "Validate";
+  validateButton.disabled = !result.found || result.validated;
+  validateButton.addEventListener("click", () => validateClause(index));
+
+  rewriteButton.className = "rewrite-button";
+  rewriteButton.type = "button";
+  rewriteButton.textContent = "AI Rewrite";
+  rewriteButton.disabled = !result.found;
+  rewriteButton.addEventListener("click", () => rewriteClause(index));
+
+  actionRow.append(editButton, validateButton, rewriteButton);
+  wrapper.append(text, actionRow);
+  return wrapper;
+}
+
+function buildEditor(result, index) {
+  const wrapper = document.createElement("div");
+  const editor = document.createElement("textarea");
+  const actions = document.createElement("div");
+  const saveButton = document.createElement("button");
+  const cancelButton = document.createElement("button");
+
+  wrapper.className = "inline-editor";
+  editor.value = result.found ? result.text : "";
+  editor.placeholder = "Enter extracted clause text...";
+  actions.className = "editor-actions";
+  saveButton.className = "primary-button small-button";
+  saveButton.type = "button";
+  saveButton.textContent = "Save";
+  cancelButton.className = "secondary-button small-button";
+  cancelButton.type = "button";
+  cancelButton.textContent = "Cancel";
+
+  saveButton.addEventListener("click", () => {
+    const updatedText = editor.value.trim();
+    currentResults[index] = {
+      ...currentResults[index],
+      text: updatedText || "Not Found",
+      found: Boolean(updatedText),
+      editing: false,
+      validated: false,
+      explanation: updatedText
+        ? `This value was manually edited after extraction. The row is now using the reviewer-approved text for ${result.clause}.`
+        : `${result.clause} was marked as missing because the edited value was left blank.`,
+    };
+    renderRows(currentResults);
+    setStatus("Saved");
+  });
+
+  cancelButton.addEventListener("click", () => {
+    currentResults[index].editing = false;
+    renderRows(currentResults);
+  });
+
+  actions.append(saveButton, cancelButton);
+  wrapper.append(editor, actions);
+  return wrapper;
+}
+
+function validateClause(index) {
+  if (!currentResults[index].found || currentResults[index].validated) return;
+  currentResults[index].validated = true;
+  metrics.clausesValidated += 1;
+  logEvent("clause_validated", { clause: currentResults[index].clause });
+  setStatus("Validated");
+  renderRows(currentResults);
+}
+
+function rewriteClause(index) {
+  const result = currentResults[index];
+  if (!result.found) return;
+
+  currentResults[index] = {
+    ...result,
+    text: makeReviewFriendlyRewrite(result.text),
+    rewritten: true,
+    validated: false,
+    explanation: `A reviewer requested an AI rewrite for ${result.clause}. The rewritten value keeps the same clause substance while making the text shorter for review.`,
+  };
+  metrics.rewriteRequests += 1;
+  logEvent("ai_rewrite_requested", { clause: result.clause });
+  setStatus("Rewritten");
+  renderRows(currentResults);
+}
+
+function makeReviewFriendlyRewrite(text) {
+  const normalized = cleanResult(text);
+  if (normalized === "Not Found") return normalized;
+  return normalized.length > 240 ? `${normalized.slice(0, 237).trim()}...` : normalized;
+}
+
+function updateExtractionMetrics(results) {
+  metrics.contractsReviewed += 1;
+  metrics.totalClausesFound += results.filter((result) => result.found).length;
+}
+
+function logEvent(name, details = {}) {
+  const event = {
+    name,
+    details,
+    timestamp: new Date().toLocaleTimeString(),
+  };
+  metrics.events.unshift(event);
+  metrics.events = metrics.events.slice(0, 20);
+  console.log("ClauseLens event", event);
+  renderImpact();
+}
+
+function renderImpact() {
+  if (!headlineMetrics || !metricsGrid || !eventLog) return;
+
+  const totalPossibleClauses = metrics.contractsReviewed * CLAUSES.length;
+  const avgFoundRate = totalPossibleClauses ? metrics.totalClausesFound / totalPossibleClauses : 0;
+  const validationRate = metrics.totalClausesFound ? metrics.clausesValidated / metrics.totalClausesFound : 0;
+  const rewriteUsageRate = metrics.contractsReviewed ? metrics.rewriteRequests / metrics.contractsReviewed : 0;
+  const minutesSaved = Math.max(0, MANUAL_REVIEW_MINUTES - CLAUSELENS_REVIEW_MINUTES);
+
+  headlineMetrics.innerHTML = "";
+  metricsGrid.innerHTML = "";
+  eventLog.innerHTML = "";
+  eventCount.textContent = `${metrics.events.length} events`;
+
+  [
+    { label: "Time Saved / Review", value: `${minutesSaved} min`, note: `Manual review assumed at ${MANUAL_REVIEW_MINUTES} min` },
+    { label: "Accuracy Proxy", value: formatPercent(validationRate), note: "Validated clauses counted as correct" },
+  ].forEach((item) => headlineMetrics.append(buildMetricCard(item, "headline-card")));
+
+  [
+    { label: "Contracts Reviewed", value: metrics.contractsReviewed, note: "Extraction runs completed" },
+    { label: "Avg Clauses Found", value: formatPercent(avgFoundRate), note: "Found clauses across reviewed contracts" },
+    { label: "Validation Rate", value: formatPercent(validationRate), note: "Validated found clauses" },
+    { label: "Rewrite Usage Rate", value: formatPercent(rewriteUsageRate), note: "Rewrite requests per contract" },
+  ].forEach((item) => metricsGrid.append(buildMetricCard(item, "metric-card")));
+
+  if (!metrics.events.length) {
+    const empty = document.createElement("p");
+    empty.className = "empty-events";
+    empty.textContent = "No tracked events yet.";
+    eventLog.append(empty);
+    return;
   }
+
+  metrics.events.forEach((event) => {
+    const item = document.createElement("div");
+    const name = document.createElement("strong");
+    const meta = document.createElement("span");
+    item.className = "event-item";
+    name.textContent = event.name;
+    meta.textContent = `${event.timestamp} ${formatEventDetails(event.details)}`;
+    item.append(name, meta);
+    eventLog.append(item);
+  });
+}
+
+function buildMetricCard(item, className) {
+  const card = document.createElement("div");
+  const label = document.createElement("span");
+  const value = document.createElement("strong");
+  const note = document.createElement("small");
+  card.className = className;
+  label.textContent = item.label;
+  value.textContent = item.value;
+  note.textContent = item.note;
+  card.append(label, value, note);
+  return card;
+}
+
+function formatPercent(value) {
+  return `${Math.round(value * 100)}%`;
+}
+
+function formatEventDetails(details) {
+  const entries = Object.entries(details).filter(([, value]) => value !== undefined && value !== "");
+  if (!entries.length) return "";
+  return entries.map(([key, value]) => `${key}: ${value}`).join(" | ");
+}
+
+function switchTab(tabName) {
+  tabButtons.forEach((button) => {
+    const active = button.id === `${tabName}Tab`;
+    button.classList.toggle("active", active);
+    button.setAttribute("aria-selected", String(active));
+  });
+  tabViews.forEach((view) => view.classList.toggle("active", view.id === `${tabName}View`));
+}
+
+function explainMatch(clauseName, match, matchType) {
+  if (!match) {
+    return `${clauseName} was not found. The analyzer looked for common ${clauseName.toLowerCase()} headings and related contract language, but no matching section was detected.`;
+  }
+
+  const basis = {
+    heading: "a clause heading matched the target term",
+    body: "the clause text included the target term",
+    keyword: "the clause text used related legal wording",
+  }[matchType];
+
+  return `Identified as ${clauseName} because ${basis}. The extracted passage was kept together as one clause block so the reviewer can see the surrounding context.`;
 }
 
 function setStatus(message) {

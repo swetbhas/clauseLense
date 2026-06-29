@@ -15,6 +15,14 @@ What it does
   - Indemnity
 - Shows the extracted text in a simple table.
 - Displays "Not Found" when a clause is missing.
+- Lets reviewers manually edit any extracted value.
+- Shows an AI Explanation for each clause explaining why it was or was not identified.
+- Logs key demo events to the browser console:
+  - contract_uploaded
+  - terms_extracted
+  - clause_validated
+  - ai_rewrite_requested
+- Shows an Impact tab with metrics, tracked events, and a visible disclaimer.
 
 Files in this folder
 --------------------
@@ -52,7 +60,14 @@ Demo script
 5. Paste a short contract snippet that only includes one or two clauses.
 6. Click "Extract Clauses."
 7. Point out that missing clauses display "Not Found."
-8. Upload a DOCX, TXT, or text-based PDF contract to show the file upload workflow.
+8. Click "AI Explanation" under a clause name to show the reasoning for that result.
+9. Hover over an extracted value and click "Edit Value."
+10. Change the text in the editor, then click "Save" to update the table.
+11. Click "Validate" on a found clause to update the validation and accuracy metrics.
+12. Click "AI Rewrite" on a found clause to log rewrite usage and shorten the displayed clause text.
+13. Open the "Impact" tab.
+14. Show the headline metrics, simple metrics, tracked events, and disclaimer.
+15. Upload a DOCX, TXT, or text-based PDF contract to show the file upload workflow.
 
 Sample contract text for a quick demo
 -------------------------------------
@@ -97,4 +112,5 @@ Notes for demoing
 -----------------
 - The app runs entirely in the browser.
 - No contract text is sent to a server by this demo.
-- The extraction is rule-based and meant for demo purposes, not legal advice or a final contract review.
+- The extraction and explanation logic is rule-based and meant for demo purposes, not legal advice or a final contract review.
+- The Impact tab assumes manual review takes 20 minutes and uses validated clauses as the accuracy proxy.
