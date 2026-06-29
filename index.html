@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>ClauseLens</title>
+    <link rel="stylesheet" href="styles.css">
+  </head>
+  <body>
+    <main class="app-shell">
+      <section class="workspace" aria-label="ClauseLens contract extractor">
+        <header class="topbar">
+          <div>
+            <p class="eyebrow">Contract review</p>
+            <h1>ClauseLens</h1>
+          </div>
+          <div class="status-pill" id="status">Ready</div>
+        </header>
+
+        <div class="panels">
+          <section class="input-panel" aria-label="Contract input">
+            <div class="panel-header">
+              <h2>Contract Text</h2>
+              <button class="ghost-button" id="sampleButton" type="button">Load Sample</button>
+            </div>
+
+            <label class="drop-zone" for="fileInput" id="dropZone">
+              <input id="fileInput" type="file" accept=".txt,.pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain">
+              <span class="upload-icon" aria-hidden="true">+</span>
+              <span>
+                <strong>Upload PDF or DOCX</strong>
+                <small id="fileName">or paste contract text below</small>
+              </span>
+            </label>
+
+            <textarea id="contractText" spellcheck="false" placeholder="Paste contract text here..."></textarea>
+
+            <div class="actions">
+              <button class="primary-button" id="extractButton" type="button">Extract Clauses</button>
+              <button class="secondary-button" id="clearButton" type="button">Clear</button>
+            </div>
+          </section>
+
+          <section class="result-panel" aria-label="Extraction results">
+            <div class="panel-header">
+              <h2>Key Terms</h2>
+              <span id="matchCount">0 found</span>
+            </div>
+
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Clause</th>
+                    <th>Extracted Text</th>
+                  </tr>
+                </thead>
+                <tbody id="resultsBody"></tbody>
+              </table>
+            </div>
+          </section>
+        </div>
+      </section>
+    </main>
+
+    <script src="app.js"></script>
+  </body>
+</html>
